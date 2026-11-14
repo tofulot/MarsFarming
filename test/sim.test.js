@@ -170,11 +170,15 @@ test('a stranded farmer can fund upgrades with harvests and survive until rescue
   const plant = (plot, id = 'radish') => sim.command({ type: 'plant', id, ...plot });
   const harvest = (plot) => sim.command({ type: 'harvest', ...plot });
   const greenhouse = data.buildings.find(({ id }) => id === 'plot');
+  const spending = [];
+  sim.on('credits:spent', (credits) => spending.push(credits));
 
   assert.equal(sim.state.crew.n, 1);
   assert.equal(sim.state.rescue.arrivalSol, 120);
   assert.equal(sim.state.res.foodKg, 11 * data.balance.foodPerCrew);
   assert.equal(sim.state.res.credits, 180);
+  assert.deepEqual(sim.state.water, { production: 0, demand: 3.25 });
+  assert.equal(sim.expectedFoodPerSol, 0);
   assert.deepEqual(sim.state.rescue.earned, { stranded: 0 });
   assert.equal(sim.command({ type: 'setSpeed', speed: 4 }).ok, true);
   assert.equal(sim.command({ type: 'setSpeed', speed: 8 }).ok, false);
@@ -190,17 +194,20 @@ test('a stranded farmer can fund upgrades with harvests and survive until rescue
   assert.equal(sim.purchasePrice(greenhouse), 53);
   assert.ok(build('washer', 1, 0).ok);
   assert.equal(sim.state.res.credits, 24);
+  assert.deepEqual(spending, [40, 46, 70]);
 
   assert.ok(sim.command({ type: 'wash', x: 1, y: 0 }).ok);
   sim.step();
   assert.match(plant(plots[0], 'potato').reason, /Second Harvest/);
   for (const plot of plots) assert.ok(plant(plot).ok);
+  assert.equal(sim.expectedFoodPerSol, 1.2);
   assert.equal(sim.state.rescue.earned.botanist, 1);
   assert.ok(sim.command({ type: 'nameColony', name: ' Ares ' }).ok);
   assert.equal(sim.state.rescue.colonyName, 'Ares');
   assert.equal(sim.state.rescue.earned.colony, 1);
 
   while (sim.state.sol < 8) sim.step();
+  assert.equal(sim.state.water.demand, 43.25);
   assert.equal(harvest(plots[0]).ok, false);
   sim.step();
   assert.ok(harvest(plots[0]).ok);

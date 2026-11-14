@@ -144,7 +144,8 @@ export class ColonyScene extends Phaser.Scene {
 
   refreshGrid() {
     this.tileLayer.clear(true, true);
-    const { buildings, crops, grid } = this.sim.state;
+    const { buildings, crops, grid, power } = this.sim.state;
+    const unpowered = new Set(power.shed);
     for (let y = 0; y < grid.h; y++) {
       for (let x = 0; x < grid.w; x++) {
         const px = origin.x + x * tileSize;
@@ -160,7 +161,11 @@ export class ColonyScene extends Phaser.Scene {
         this.tileLayer.add(tile);
         if (unit) {
           const label = this.dataSet.buildings.find(({ id }) => id === unit.id).sprite;
-          this.tileLayer.add(text(this, px + 17, py + 9, label, 10, { fontStyle: 'bold' }).setOrigin(.5, 0));
+          const lostPower = unpowered.has(unit.uid);
+          this.tileLayer.add(text(this, px + 17, py + (lostPower ? 3 : 9), label, 10,
+            { fontStyle: 'bold' }).setOrigin(.5, 0));
+          if (lostPower) this.tileLayer.add(text(this, px + 17, py + 14, 'OFF', 9,
+            { color: '#ffb49d', fontStyle: 'bold' }).setOrigin(.5, 0));
         }
         if (crop) {
           progressBar(this, this.tileLayer, px + 3, py + 27, 28, 4, crop.growth,
@@ -253,7 +258,7 @@ export class ColonyScene extends Phaser.Scene {
       }
     } else if (info) {
       say(695, 207, info.why, 15, { color: colors.muted, wordWrap: { width: 495 } });
-      say(695, 245, unit.online ? 'ONLINE' : 'OFFLINE / POWER SHED', 13,
+      say(695, 245, unit.online ? 'ONLINE' : state.power.shed.includes(unit.uid) ? 'OFFLINE / POWER LOST' : 'OFFLINE / OUTAGE', 13,
         { color: unit.online ? '#9bd8ae' : '#ff805a' });
       const doForUnit = (type, id) => this.run({ type, id, uid: unit.uid });
       if (crop) {

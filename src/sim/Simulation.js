@@ -9,8 +9,8 @@ import { createState } from './state.js';
 import { seasonSystem } from './systems/season.js';
 import { eventSystem, startEvent } from './systems/events.js';
 import { powerSystem } from './systems/power.js';
-import { waterSystem } from './systems/water.js';
-import { cropSolsRemaining, cropSystem, harvestCrop } from './systems/crops.js';
+import { waterSupply, waterSystem } from './systems/water.js';
+import { cropSolsRemaining, cropSystem, expectedFoodPerSol, harvestCrop } from './systems/crops.js';
 import { crewSystem } from './systems/crew.js';
 import { economySystem } from './systems/economy.js';
 import { rewardSystem } from './systems/rewards.js';
@@ -82,6 +82,8 @@ export class Simulation {
       const model = this.#ctx.buildings.get(unit.id);
       return unit.id === 'washer' || model.plot ? load : load + Math.max(0, -model.powerW);
     }, 0);
+    const { production, crewDemand } = waterSupply(this.#ctx);
+    state.water = { production, demand: crewDemand };
     rewardSystem(this.#ctx);
     const location = options.site ? `${site.lat.toFixed(1)}°, ${site.lon.toFixed(1)}°` : site.name;
     this.#record(`Landed at ${location}.`, `Started surface operations with ${state.res.credits} credits.`);
@@ -106,6 +108,7 @@ export class Simulation {
   }
 
   get state() { return this.#ctx.state; }
+  get expectedFoodPerSol() { return expectedFoodPerSol(this.#ctx); }
   cropTraits(id) { return this.#ctx.crops.get(id); }
   purchasePrice({ id, cost }) {
     const { rescue } = this.state;
@@ -121,9 +124,11 @@ export class Simulation {
   }
 
   #buy(item) {
-    this.state.res.credits -= this.purchasePrice(item);
+    const price = this.purchasePrice(item);
+    this.state.res.credits -= price;
     const { rescue } = this.state;
     if (rescue) rescue.purchases[item.id] = (rescue.purchases[item.id] ?? 0) + 1;
+    this.#bus.emit('credits:spent', price);
   }
   get weather() { return this.#ctx.weather; }
   getWeather() { return this.weather.current(gameWeatherInput(this.#ctx)); }
@@ -235,6 +240,7 @@ export class Simulation {
         }
         const sols = cropSolsRemaining(traits, unit, data.balance);
         this.#record(`Planted ${traits.name}.`, `Requires ${sols} healthy sols to mature.`);
+        this.#bus.emit('crop:plant', state);
         return ok(`Planted ${traits.name}.`);
       }
       case 'harvest': {
@@ -290,6 +296,7 @@ export class Simulation {
         state.crops = state.crops.filter((entry) => entry.plotUid !== unit.uid);
         state.buildings = state.buildings.filter((entry) => entry.uid !== unit.uid);
         this.#record(`Removed ${buildings.get(unit.id).name}.`);
+        if (crop) this.#bus.emit('crop:remove', state);
         return ok('Structure removed.');
       case 'setPriority':
         if (!Array.isArray(cmd.priority) || cmd.priority.some((key) => !buildings.has(key))) return fail('Invalid power priorities.');
