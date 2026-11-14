@@ -10,7 +10,7 @@ import { seasonSystem } from './systems/season.js';
 import { eventSystem, startEvent } from './systems/events.js';
 import { powerSystem } from './systems/power.js';
 import { waterSupply, waterSystem } from './systems/water.js';
-import { cropSolsRemaining, cropSystem, expectedFoodPerSol, harvestCrop } from './systems/crops.js';
+import { cropSolsRemaining, cropSystem, expectedFoodPerSol, harvestCrop, harvestPreview } from './systems/crops.js';
 import { crewSystem } from './systems/crew.js';
 import { economySystem } from './systems/economy.js';
 import { rewardSystem } from './systems/rewards.js';
@@ -52,6 +52,7 @@ export class Simulation {
       state.crew.n = 1;
       state.res.foodKg = rationSols * data.balance.foodPerCrew;
       state.res.credits = budget - launch.cost;
+      state.res.waterL = data.balance.rescue.startingWaterL;
     }
     this.#demo = demo;
     this.#ctx = {
@@ -110,6 +111,9 @@ export class Simulation {
   get state() { return this.#ctx.state; }
   get expectedFoodPerSol() { return expectedFoodPerSol(this.#ctx); }
   cropTraits(id) { return this.#ctx.crops.get(id); }
+  harvestPreview(plot, cropId, health = 1) {
+    return harvestPreview(this.#ctx, { cropId, health }, plot);
+  }
   purchasePrice({ id, cost }) {
     const { rescue } = this.state;
     if (!rescue) return cost;

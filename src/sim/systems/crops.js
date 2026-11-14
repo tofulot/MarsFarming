@@ -31,6 +31,12 @@ function harvestYield(ctx, crop, plot) {
   return fullYieldKg * crop.health * multiplier;
 }
 
+export function harvestPreview(ctx, crop, plot) {
+  const kg = harvestYield(ctx, crop, plot);
+  const credits = Math.round(kg * ctx.crops.get(crop.cropId).value_cr_per_kg);
+  return { kg, credits };
+}
+
 export function expectedFoodPerSol(ctx) {
   const { state, crops, data: { balance } } = ctx;
   return state.crops.reduce((supply, crop) => {
@@ -43,8 +49,7 @@ export function expectedFoodPerSol(ctx) {
 export function harvestCrop(ctx, crop, plot) {
   const { state, data, crops, emit } = ctx;
   const traits = crops.get(crop.cropId);
-  const kg = harvestYield(ctx, crop, plot);
-  const credits = Math.round(kg * traits.value_cr_per_kg);
+  const { kg, credits } = harvestPreview(ctx, crop, plot);
   state.res.foodKg += kg;
   state.res.credits += credits;
   state.metrics.grownKg += kg;

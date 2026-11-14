@@ -6,6 +6,7 @@ import { advancements, nextAdvancement } from '../sim/advancements.js';
 import { drawColonyWeather, drawForecastBar } from '../ui/colonyWeather.js';
 import { Simulation, playbackSpeeds } from '../sim/Simulation.js';
 import { cropSolsRemaining } from '../sim/systems/crops.js';
+import { irrigationMakeup, waterOutput } from '../sim/systems/water.js';
 import { button, colors, panel, progressBar, targetBackground, text } from '../ui/controls.js';
 
 const tileSize = 37;
@@ -268,10 +269,19 @@ export class ColonyScene extends Phaser.Scene {
         action(811, 535, 52, 35, '→', this.timerPage < pages - 1 ? () => { this.timerPage++; this.drawSide(); } : null);
       }
     } else if (info) {
-      say(695, 207, info.why, 15, { color: colors.muted, wordWrap: { width: 495 } });
+      const irrigation = state.rescue && info.plot
+        ? irrigationMakeup(-info.waterLPerSol, this.dataSet.balance, state.rescue) : null;
+      const description = irrigation == null ? info.why
+        : `${info.why}\nCondensate recovery keeps tank use to ${Number(irrigation.toFixed(1))} L per planted sol.`;
+      say(695, 207, description, 14, { color: colors.muted, wordWrap: { width: 495 } });
       say(695, 245, unit.online ? 'ONLINE' : state.power.shed.includes(unit.uid) ? 'OFFLINE / POWER LOST' : 'OFFLINE / OUTAGE', 13,
         { color: unit.online ? '#9bd8ae' : '#ff805a' });
       const doForUnit = (type, id) => this.run({ type, id, uid: unit.uid });
+      const yieldLabel = (id, health) => {
+        const { kg, credits } = this.sim.harvestPreview(unit, id, health);
+        const rationSols = kg / (state.crew.n * this.dataSet.balance.foodPerCrew);
+        return `+${credits} cr · ${kg.toFixed(1)} kg food (${Number(rationSols.toFixed(1))} sols)`;
+      };
       if (crop) {
         const traits = this.sim.cropTraits(crop.cropId);
         say(695, 291, `${traits.name}  ·  ${Math.round(crop.growth * 100)}% grown  ·  ${Math.round(crop.health * 100)}% health`, 18);
@@ -283,19 +293,22 @@ export class ColonyScene extends Phaser.Scene {
           unit.watered ? 'Water supplied last sol' :
             state.sol === crop.plantedSol ? 'Growth begins next sol' : 'Growth stalled last sol · No water',
         14, { color: colors.muted });
+        say(695, 395, `Harvest yield · ${yieldLabel(traits.id, crop.health)}`, 14,
+          { color: remaining ? colors.muted : '#9bd8ae' });
         action(695, 416, 210, 41, 'Harvest', crop.growth === 1 ? () => doForUnit('harvest') : null);
         action(922, 416, 270, 41, 'Harvest and replant', crop.growth === 1 ? () => {
           if (doForUnit('harvest').ok) doForUnit('plant', traits.id);
         } : null);
       } else if (info.plot) {
-        say(695, 279, unit.treated ? 'Choose a crop' : 'Untreated soil. Run a Soil Washer batch.', 17);
+        say(695, 279, unit.treated ? 'Choose a crop · Yield at full health' : 'Untreated soil. Run a Soil Washer batch.', 17);
         this.dataSet.crops.slice(0, 8).forEach(({ id }, i) => {
           const item = this.sim.cropTraits(id);
           const requirement = this.sim.unlockRequirement(item);
-          action(695 + i % 2 * 252, 318 + Math.floor(i / 2) * 48, 238, 40,
-            requirement ? `${item.name}\nRequires ${requirement}`
-              : `${item.name} · ${cropSolsRemaining(item, unit, this.dataSet.balance)} sols`,
-            unit.treated && !requirement ? () => doForUnit('plant', id) : null, { size: 14 });
+          const duration = cropSolsRemaining(item, unit, this.dataSet.balance);
+          const summary = `${item.name} · ${duration} sols\n${yieldLabel(id)}`;
+          action(695 + i % 2 * 252, 310 + Math.floor(i / 2) * 53, 238, 47,
+            requirement ? `${summary}\nRequires ${requirement}` : summary,
+            unit.treated && !requirement ? () => doForUnit('plant', id) : null, { size: 12 });
         });
       }
       if (unit.id === 'washer') {
@@ -330,7 +343,7 @@ export class ColonyScene extends Phaser.Scene {
   }
 
   drawBaseShop(cell) {
-    const { res, power } = this.sim.state;
+    const { res, power, site, rescue } = this.sim.state;
     const group = this.sideLayer;
     const say = (...args) => {
       const label = text(this, ...args);
@@ -358,6 +371,9 @@ export class ColonyScene extends Phaser.Scene {
 
     this.shopCategory.items.forEach((id, i) => {
       const item = this.dataSet.buildings.find((entry) => entry.id === id);
+      const description = id === 'iceDrill'
+        ? `Produces ${waterOutput(item, site, this.dataSet.balance, rescue).toFixed(1)} L per sol here when powered.`
+        : item.why;
       const requirement = this.sim.unlockRequirement(item);
       const price = this.sim.purchasePrice(item);
       const shortfall = price - res.credits;
@@ -382,7 +398,7 @@ export class ColonyScene extends Phaser.Scene {
         });
       }
       say(708, y + 6, item.name, 17, { fontStyle: 'bold', color: canBuild ? colors.ink : colors.muted });
-      say(708, y + 28, item.why, 12, { color: colors.muted });
+      say(708, y + 28, description, 12, { color: colors.muted });
       say(1195, y + 6, `${price.toLocaleString('en-US')} cr`, 16, {
         color: canBuild ? colors.ink : colors.muted, fontStyle: 'bold',
       }).setOrigin(1, 0);

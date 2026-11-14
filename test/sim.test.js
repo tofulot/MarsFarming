@@ -176,6 +176,7 @@ test('a stranded farmer can fund upgrades with harvests and survive until rescue
   assert.equal(sim.state.crew.n, 1);
   assert.equal(sim.state.rescue.arrivalSol, 120);
   assert.equal(sim.state.res.foodKg, 11 * data.balance.foodPerCrew);
+  assert.equal(sim.state.res.waterL, 500);
   assert.equal(sim.state.res.credits, 180);
   assert.deepEqual(sim.state.water, { production: 0, demand: 3.25 });
   assert.equal(sim.expectedFoodPerSol, 0);
@@ -199,6 +200,9 @@ test('a stranded farmer can fund upgrades with harvests and survive until rescue
   assert.ok(sim.command({ type: 'wash', x: 1, y: 0 }).ok);
   sim.step();
   assert.match(plant(plots[0], 'potato').reason, /Second Harvest/);
+  const firstPlot = sim.state.buildings.find(({ x, y }) => x === 0 && y === 0);
+  assert.deepEqual(sim.harvestPreview(firstPlot, 'radish'), { kg: 4.8, credits: 24 });
+  assert.deepEqual(sim.harvestPreview(firstPlot, 'radish', 0.5), { kg: 2.4, credits: 12 });
   for (const plot of plots) assert.ok(plant(plot).ok);
   assert.equal(sim.expectedFoodPerSol, 1.2);
   assert.equal(sim.state.rescue.earned.botanist, 1);
@@ -207,7 +211,7 @@ test('a stranded farmer can fund upgrades with harvests and survive until rescue
   assert.equal(sim.state.rescue.earned.colony, 1);
 
   while (sim.state.sol < 8) sim.step();
-  assert.equal(sim.state.water.demand, 43.25);
+  assert.ok(Math.abs(sim.state.water.demand - 11.25) < 1e-9);
   assert.equal(harvest(plots[0]).ok, false);
   sim.step();
   assert.ok(harvest(plots[0]).ok);
@@ -236,6 +240,9 @@ test('a stranded farmer can fund upgrades with harvests and survive until rescue
   assert.equal(sim.state.rescue.earned.water, 10);
   assert.ok(sim.state.rescue.earned.downlink > 9);
   assert.equal(sim.state.metrics.consumedKg.toFixed(1), '96.0');
+  assert.equal(sim.state.metrics.lowWaterSols, 0);
+  assert.ok(sim.state.water.production > sim.state.water.demand);
+  assert.ok(sim.state.res.waterL > 500);
 });
 
 test('running out of rations can end survival before the rescue deadline', () => {
@@ -249,4 +256,16 @@ test('running out of rations can end survival before the rescue deadline', () =>
   assert.equal(sim.state.rescue.outcome, 'lost');
   assert.ok(sim.state.sol < sim.state.rescue.arrivalSol);
   assert.equal(Object.hasOwn(sim.state.rescue.earned, 'rescue'), false);
+});
+
+test('ice-rich sites produce more water per powered drill', () => {
+  for (const [siteId, expected] of [['gale', 13.2], ['utopia', 46.0512]]) {
+    const sim = new Simulation(quietData, { rescue: true, siteId, difficulty: 'easy' });
+    assert.ok(sim.command({ type: 'build', id: 'plot', x: 0, y: 0 }).ok);
+    assert.ok(sim.command({ type: 'plant', id: 'radish', x: 0, y: 0 }).ok);
+    assert.ok(sim.command({ type: 'build', id: 'iceDrill', x: 1, y: 0 }).ok);
+    assert.ok(sim.command({ type: 'demolish', x: 0, y: 0 }).ok);
+    sim.step();
+    assert.ok(Math.abs(sim.state.water.production - expected) < 1e-9);
+  }
 });
