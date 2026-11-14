@@ -24,7 +24,7 @@ export class UIScene extends Phaser.Scene {
       text(this, x, 14, label, 12, { color: colors.muted, fontStyle: 'bold' });
       return text(this, x, 36, '', 18, { fontStyle: 'bold' });
     });
-    const extra = text(this, 735, 92, '', 14, { color: colors.muted });
+    const extra = text(this, 675, 84, '', 13, { color: colors.muted });
     const powerWarning = text(this, 445, 61, '', 11, { fontStyle: 'bold' });
     const resourceWarning = text(this, 655, 61, '', 11, { color: '#ffc7a8', fontStyle: 'bold' });
     const spending = text(this, 235, 61, '', 12, { color: '#ffc7a8', fontStyle: 'bold' });

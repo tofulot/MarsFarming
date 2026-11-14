@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { playAchievementToasts } from '../ui/achievementToasts.js';
 import { drawAdvancementTree, openColonyNameDialog } from '../ui/advancementTree.js';
 import { advancements, nextAdvancement } from '../sim/advancements.js';
-import { drawColonyWeather } from '../ui/colonyWeather.js';
+import { drawColonyWeather, drawForecastBar } from '../ui/colonyWeather.js';
 import { Simulation, playbackSpeeds } from '../sim/Simulation.js';
 import { cropSolsRemaining } from '../sim/systems/crops.js';
 import { button, colors, panel, progressBar, targetBackground, text } from '../ui/controls.js';
@@ -57,8 +57,11 @@ export class ColonyScene extends Phaser.Scene {
       .map((award) => ({ ...award, sol: rescue.earned[award.id] }));
     const announceAward = playAchievementToasts(this, pendingAwards);
     this.sim.on('advancement', (award) => announceAward({ ...award, sol: rescue.earned[award.id] }));
-    this.sim.on('sol', () => { this.refreshGrid(); this.drawSide(); });
-    this.sim.on('event:start', (event) => this.notify(`${event.name} · ${event.until - event.startedSol} sols. ${event.fact ?? ''}`));
+    this.sim.on('sol', () => { this.refreshGrid(); this.drawSide(); this.refreshForecast(); });
+    this.sim.on('event:start', (event) => {
+      this.notify(`${event.name} · ${event.until - event.startedSol} sols. ${event.fact ?? ''}`);
+      this.refreshForecast();
+    });
     this.sim.on('wash:complete', ({ plots }) => this.notify(`Soil treatment complete. ${plots} ${plots === 1 ? 'plot is' : 'plots are'} ready to plant.`));
     this.sim.on('power:shortage', () => {
       if (!this.sim.state.events.active.length) this.notify('Power shortage. Add solar arrays or preserve battery charge.');
@@ -76,16 +79,17 @@ export class ColonyScene extends Phaser.Scene {
       this.achievementSelection = null;
       this.drawSide();
     }, { size: 14 });
-    text(this, 739, 116, 'SURFACE OPERATIONS', 15, { color: '#ff805a', fontStyle: 'bold' });
     text(this, 48, 133, 'NEXT SOL', 12, { color: colors.muted, fontStyle: 'bold' });
     this.solProgress = progressBar(this, null, 123, 137, 180, 6, 0);
     this.solStatus = text(this, 315, 132, 'Paused', 12, { color: colors.muted });
     this.tileLayer = this.add.group();
     this.sideLayer = this.add.group();
+    this.forecastLayer = this.add.group();
     this.feedback = text(this, 48, 620, this.message, 17, { color: '#ffc7a8', wordWrap: { width: 610 } });
     text(this, 48, 676, 'MODELED WEATHER  /  GAME VALUES', 12, { color: colors.muted });
     this.refreshGrid();
     this.drawSide();
+    this.refreshForecast();
     this.scene.launch('UI', { sim: this.sim, foodPerCrew: this.dataSet.balance.foodPerCrew });
     if (options.demo) {
       this.input.keyboard.on('keydown-ONE', () => this.run({ type: 'triggerEvent', id: 'dustRegional' }, false));
@@ -113,6 +117,17 @@ export class ColonyScene extends Phaser.Scene {
   notify(copy) {
     this.message = copy;
     this.feedback?.setText(copy);
+  }
+
+  refreshForecast() {
+    drawForecastBar(this, this.forecastLayer, this.sim, () => this.toggleForecast());
+  }
+
+  toggleForecast() {
+    this.showWeather = !this.showWeather;
+    this.showAdvancements = false;
+    this.showTimers = false;
+    this.drawSide();
   }
 
   run(command, showResult = true) {
@@ -196,12 +211,8 @@ export class ColonyScene extends Phaser.Scene {
     add(panel(this, 675, 154, 550, 449));
     const activeTimers = state.events.active.length + Number(state.res.data > 0);
     say(695, 169, this.showAdvancements ? 'Achievement tree' : this.showWeather ? 'Predicted weather' : this.showTimers ? 'Mission timers' : info?.name ?? 'Base shop', 24, { fontStyle: 'bold' });
-    action(950, 166, 116, 31, this.showWeather ? 'Back to base' : 'Weather', () => {
-      this.showWeather = !this.showWeather;
-      this.showAdvancements = false;
-      this.showTimers = false;
-      this.drawSide();
-    }, { selected: this.showWeather, size: 14 });
+    action(950, 166, 116, 31, this.showWeather ? 'Back to base' : '7-sol forecast',
+      () => this.toggleForecast(), { selected: this.showWeather, size: 14 });
     action(1078, 166, 130, 31, this.showTimers ? 'Back to base' : `Timers${activeTimers ? ` · ${activeTimers}` : ''}`,
       () => { this.showTimers = !this.showTimers; this.showWeather = false; this.showAdvancements = false; this.drawSide(); }, { selected: this.showTimers, size: 14 });
     if (this.showAdvancements) {
