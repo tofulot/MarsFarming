@@ -211,7 +211,7 @@ export class ColonyScene extends Phaser.Scene {
     add(panel(this, 675, 154, 550, 449));
     const activeTimers = state.events.active.length + Number(state.res.data > 0);
     say(695, 169, this.showAdvancements ? 'Achievement tree' : this.showWeather ? 'Predicted weather' : this.showTimers ? 'Mission timers' : info?.name ?? 'Base shop', 24, { fontStyle: 'bold' });
-    action(950, 166, 116, 31, this.showWeather ? 'Back to base' : '7-sol forecast',
+    action(950, 166, 116, 31, this.showWeather ? 'Back to base' : '10-sol forecast',
       () => this.toggleForecast(), { selected: this.showWeather, size: 14 });
     action(1078, 166, 130, 31, this.showTimers ? 'Back to base' : `Timers${activeTimers ? ` · ${activeTimers}` : ''}`,
       () => { this.showTimers = !this.showTimers; this.showWeather = false; this.showAdvancements = false; this.drawSide(); }, { selected: this.showTimers, size: 14 });
